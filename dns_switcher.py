@@ -1,4 +1,4 @@
-"""
+﻿"""
 DNS Switcher Pro
 
 Autor: Jonhny Santos
@@ -23,35 +23,54 @@ DNS_PROVIDERS = {
     "Cloudflare": {
         "ipv4": ("1.1.1.1", "1.0.0.1"),
         "ipv6": ("2606:4700:4700::1111", "2606:4700:4700::1001"),
+        "icon": "icons/cloudflare.png",
+        "desc": "Mais privacidade",
     },
     "Google": {
         "ipv4": ("8.8.8.8", "8.8.4.4"),
         "ipv6": ("2001:4860:4860::8888", "2001:4860:4860::8844"),
-    },
-    "Quad9": {
-        "ipv4": ("9.9.9.9", "149.112.112.112"),
-        "ipv6": ("2620:fe::fe", "2620:fe::9"),
-    },
-    "OpenDNS": {
-        "ipv4": ("208.67.222.222", "208.67.220.220"),
-        "ipv6": ("2620:119:35::35", "2620:119:53::53"),
+        "icon": "icons/google.png",
+        "desc": "Confiável",
     },
     "AdGuard": {
         "ipv4": ("94.140.14.14", "94.140.15.15"),
         "ipv6": ("2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"),
+        "icon": "icons/adguard.png",
+        "desc": "Sem anúncios",
+    },
+    "Quad9": {
+        "ipv4": ("9.9.9.9", "149.112.112.112"),
+        "ipv6": ("2620:fe::fe", "2620:fe::9"),
+        "icon": "icons/quad9.png",
+        "desc": "Bloqueia ameaças",
     },
     "CleanBrowsing": {
         "ipv4": ("185.228.168.9", "185.228.169.9"),
         "ipv6": ("2a0d:2a00:1::2", "2a0d:2a00:2::2"),
+        "icon": "icons/cleanbrowsing.png",
+        "desc": "Navegação limpa",
+    },
+    "OpenDNS": {
+        "ipv4": ("208.67.222.222", "208.67.220.220"),
+        "ipv6": ("2620:119:35::35", "2620:119:53::53"),
+        "icon": "icons/opendns.png",
+        "desc": "Segurança familiar",
     },
     "Agner DNS": {
         "ipv4": ("45.163.79.58", "45.163.79.59"),
         "ipv6": ("2804:52f0:810:2::58", "2804:52f0:810:2::59"),
+        "icon": "icons/agner.png",
+        "desc": "Baixa latência",
     },
 }
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 IGNORED_PREFIXES = ("loopback", "vethernet", "wsl", "vmware", "virtualbox")
+
+
+def resource_path(relative_path: str) -> str:
+    base_path = getattr(sys, "_MEIPASS", os.path.abspath("."))
+    return os.path.join(base_path, relative_path)
 
 
 def is_admin() -> bool:
@@ -135,46 +154,20 @@ def apply_dns():
 
     try:
         run_cmd([
-            "netsh",
-            "interface",
-            "ipv4",
-            "set",
-            "dnsservers",
-            f"name={adapter}",
-            "static",
-            ipv4_primary,
-            "primary",
+            "netsh", "interface", "ipv4", "set", "dnsservers",
+            f"name={adapter}", "static", ipv4_primary, "primary",
         ])
         run_cmd([
-            "netsh",
-            "interface",
-            "ipv4",
-            "add",
-            "dnsservers",
-            f"name={adapter}",
-            ipv4_secondary,
-            "index=2",
+            "netsh", "interface", "ipv4", "add", "dnsservers",
+            f"name={adapter}", ipv4_secondary, "index=2",
         ])
         run_cmd([
-            "netsh",
-            "interface",
-            "ipv6",
-            "set",
-            "dnsservers",
-            f"name={adapter}",
-            "static",
-            ipv6_primary,
-            "primary",
+            "netsh", "interface", "ipv6", "set", "dnsservers",
+            f"name={adapter}", "static", ipv6_primary, "primary",
         ])
         run_cmd([
-            "netsh",
-            "interface",
-            "ipv6",
-            "add",
-            "dnsservers",
-            f"name={adapter}",
-            ipv6_secondary,
-            "index=2",
+            "netsh", "interface", "ipv6", "add", "dnsservers",
+            f"name={adapter}", ipv6_secondary, "index=2",
         ])
         run_cmd(["ipconfig", "/flushdns"])
 
@@ -201,22 +194,12 @@ def restore_automatic():
 
     try:
         run_cmd([
-            "netsh",
-            "interface",
-            "ipv4",
-            "set",
-            "dnsservers",
-            f"name={adapter}",
-            "source=dhcp",
+            "netsh", "interface", "ipv4", "set", "dnsservers",
+            f"name={adapter}", "source=dhcp",
         ])
         run_cmd([
-            "netsh",
-            "interface",
-            "ipv6",
-            "delete",
-            "dnsservers",
-            f"name={adapter}",
-            "all",
+            "netsh", "interface", "ipv6", "delete", "dnsservers",
+            f"name={adapter}", "all",
         ])
         run_cmd(["ipconfig", "/flushdns"])
 
@@ -239,20 +222,10 @@ def get_current_dns(adapter: str) -> str:
 
     try:
         ipv4_out = run_cmd([
-            "netsh",
-            "interface",
-            "ipv4",
-            "show",
-            "dnsservers",
-            f"name={adapter}",
+            "netsh", "interface", "ipv4", "show", "dnsservers", f"name={adapter}",
         ])
         ipv6_out = run_cmd([
-            "netsh",
-            "interface",
-            "ipv6",
-            "show",
-            "dnsservers",
-            f"name={adapter}",
+            "netsh", "interface", "ipv6", "show", "dnsservers", f"name={adapter}",
         ])
 
         ips4 = []
@@ -344,26 +317,25 @@ def ping_dns():
     result_text.insert(tk.END, "Testando latência em paralelo...\n\n")
     threading.Thread(target=_run_ping_worker, daemon=True).start()
 
+
 # --- Interface Gráfica ---
 root = tk.Tk()
 root.title("DNS Switcher Pro")
-root.geometry("600x680")
+root.geometry("600x700")
 root.resizable(False, False)
 
-# Adiciona o ícone JS na barra de título da janela
 try:
-    # Resolve o caminho para o executável ou script em execução
-    if hasattr(sys, '_MEIPASS'):
-        icon_path = os.path.join(sys._MEIPASS, 'dns.ico')
-    else:
-        icon_path = os.path.abspath('dns.ico')
-    root.iconbitmap(icon_path)
+    icon_path = resource_path("dns.ico")
+    if os.path.exists(icon_path):
+        root.iconbitmap(icon_path)
 except Exception:
     pass
 
-root.title("DNS Switcher Pro")
-root.geometry("600x680")
-root.resizable(False, False)
+PROVIDER_ICONS = {}
+for name, info in DNS_PROVIDERS.items():
+    img_path = resource_path(info["icon"])
+    if os.path.exists(img_path):
+        PROVIDER_ICONS[name] = tk.PhotoImage(file=img_path)
 
 title = tk.Label(root, text="DNS Switcher Pro", font=("Segoe UI", 18, "bold"))
 title.pack(pady=(15, 5))
@@ -394,14 +366,39 @@ tk.Label(
     font=("Segoe UI", 9, "bold"),
 ).pack(pady=(12, 2))
 
+provider_frame = tk.Frame(root)
+provider_frame.pack(pady=(0, 10))
+
 combo = ttk.Combobox(
-    root,
+    provider_frame,
     state="readonly",
     values=list(DNS_PROVIDERS.keys()),
-    width=32,
+    width=24,
 )
-combo.pack(pady=(0, 10))
+combo.pack(side="left", padx=(0, 10))
 combo.current(0)
+
+provider_badge = tk.Label(
+    provider_frame,
+    compound="left",
+    font=("Segoe UI", 9, "bold"),
+)
+provider_badge.pack(side="left")
+
+
+def update_provider_badge(*_args):
+    selected = combo.get()
+    info = DNS_PROVIDERS.get(selected, {})
+    icon = PROVIDER_ICONS.get(selected)
+    desc = info.get("desc", "")
+    provider_badge.config(
+        image=icon if icon else "",
+        text=f" {desc}" if desc else "",
+    )
+
+
+combo.bind("<<ComboboxSelected>>", update_provider_badge)
+update_provider_badge()
 
 btn_apply = tk.Button(
     root,
