@@ -1,3 +1,13 @@
+"""
+DNS Switcher Pro
+
+Autor: Jonhny Santos
+GitHub: https://github.com/jonhny-santos
+
+Copyright © 2026 Jonhny Santos
+Todos os direitos reservados.
+"""
+
 import tkinter as tk
 from tkinter import ttk, messagebox
 import subprocess
@@ -356,6 +366,7 @@ def ping_dns():
             tk.END,
             f"\n\n🏆 Melhor DNS: {melhor[0]} ({melhor[1]} ms)"
         )
+
 adapter = get_active_adapter()
 
 root = tk.Tk()
@@ -447,5 +458,24 @@ result_text = tk.Text(
 )
 
 result_text.pack(pady=10)
+footer = tk.Label(
+    root,
+    text="© 2026 Jonhny Santos",
+    font=("Segoe UI", 8)
+)
+
+footer.pack(
+    side="bottom",
+    pady=5
+)
 
 root.mainloop()
+
+root.mainloop()
+footer = tk.Label(
+    root,
+    text="© 2026 Jonhny Santos",
+    font=("Segoe UI", 8)
+)
+
+footer.pack(side="bottom", pady=5)
