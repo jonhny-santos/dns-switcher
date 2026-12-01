@@ -51,6 +51,7 @@ DNS_PROVIDERS = {
 }
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+IGNORED_PREFIXES = ("loopback", "vethernet", "wsl", "vmware", "virtualbox")
 
 
 def is_admin() -> bool:
@@ -91,12 +92,11 @@ def run_cmd(args: list[str], encoding: str = "cp850") -> str:
 
 
 def get_active_adapters() -> list[str]:
-    """Lista interfaces conectadas via netsh nativo (sem abrir PowerShell)."""
+    """Lista interfaces físicas conectadas via netsh nativo (ignora adaptadores virtuais)."""
     try:
         output = run_cmd(["netsh", "interface", "show", "interface"])
         adapters = []
         for line in output.splitlines():
-            # Formato típico (PT/EN): "Habilitado   Conectado   Dedicado   Ethernet"
             match = re.match(
                 r"^\s*\S+\s+(Conectado|Connected)\s+\S+\s+(.+?)\s*$",
                 line,
@@ -104,7 +104,7 @@ def get_active_adapters() -> list[str]:
             )
             if match:
                 name = match.group(2).strip()
-                if name and "loopback" not in name.lower():
+                if name and not name.lower().startswith(IGNORED_PREFIXES):
                     adapters.append(name)
         if adapters:
             return adapters
