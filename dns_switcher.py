@@ -344,9 +344,23 @@ def ping_dns():
     result_text.insert(tk.END, "Testando latência em paralelo...\n\n")
     threading.Thread(target=_run_ping_worker, daemon=True).start()
 
-
 # --- Interface Gráfica ---
 root = tk.Tk()
+root.title("DNS Switcher Pro")
+root.geometry("600x680")
+root.resizable(False, False)
+
+# Adiciona o ícone JS na barra de título da janela
+try:
+    # Resolve o caminho para o executável ou script em execução
+    if hasattr(sys, '_MEIPASS'):
+        icon_path = os.path.join(sys._MEIPASS, 'dns.ico')
+    else:
+        icon_path = os.path.abspath('dns.ico')
+    root.iconbitmap(icon_path)
+except Exception:
+    pass
+
 root.title("DNS Switcher Pro")
 root.geometry("600x680")
 root.resizable(False, False)
