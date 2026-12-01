@@ -6,14 +6,44 @@ import ctypes
 import sys
 
 DNS_PROVIDERS = {
-    "Cloudflare": ("1.1.1.1", "1.0.0.1"),
-    "Google": ("8.8.8.8", "8.8.4.4"),
-    "Quad9": ("9.9.9.9", "149.112.112.112"),
-    "OpenDNS": ("208.67.222.222", "208.67.220.220"),
-    "AdGuard": ("94.140.14.14", "94.140.15.15"),
-    "CleanBrowsing": ("185.228.168.9", "185.228.169.9")
-}
+    "Cloudflare": {
+        "ipv4": ("1.1.1.1", "1.0.0.1"),
+        "ipv6": ("2606:4700:4700::1111", "2606:4700:4700::1001")
+    },
 
+    "Google": {
+        "ipv4": ("8.8.8.8", "8.8.4.4"),
+        "ipv6": ("2001:4860:4860::8888", "2001:4860:4860::8844")
+    },
+
+    "Quad9": {
+        "ipv4": ("9.9.9.9", "149.112.112.112"),
+        "ipv6": ("2620:fe::fe", "2620:fe::9")
+    },
+
+    "OpenDNS": {
+        "ipv4": ("208.67.222.222", "208.67.220.220"),
+        "ipv6": ("2620:119:35::35", "2620:119:53::53")
+    },
+
+    "AdGuard": {
+        "ipv4": ("94.140.14.14", "94.140.15.15"),
+        "ipv6": ("2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff")
+    },
+
+    "CleanBrowsing": {
+        "ipv4": ("185.228.168.9", "185.228.169.9"),
+        "ipv6": ("2a0d:2a00:1::2", "2a0d:2a00:2::2")
+    },
+
+    "Agner DNS": {
+        "ipv4": ("45.163.79.58", "45.163.79.59"),
+        "ipv6": (
+            "2804:52f0:810:2::58",
+            "2804:52f0:810:2::59"
+        )
+    }
+}
 
 def is_admin():
     try:
@@ -63,26 +93,41 @@ def get_active_adapter():
 
 
 def apply_dns():
+
     provider = combo.get()
 
     if not provider:
         messagebox.showwarning(
             "Aviso",
-            "Selecione um provedor DNS."
+            "Selecione um DNS."
         )
         return
 
-    dns1, dns2 = DNS_PROVIDERS[provider]
+    ipv4_primary, ipv4_secondary = DNS_PROVIDERS[provider]["ipv4"]
+    ipv6_primary, ipv6_secondary = DNS_PROVIDERS[provider]["ipv6"]
 
     try:
+
         subprocess.run(
-            f'netsh interface ipv4 set dnsservers name="{adapter}" static {dns1} primary',
+            f'netsh interface ipv4 set dnsservers name="{adapter}" static {ipv4_primary} primary',
             shell=True,
             check=True
         )
 
         subprocess.run(
-            f'netsh interface ipv4 add dnsservers name="{adapter}" {dns2} index=2',
+            f'netsh interface ipv4 add dnsservers name="{adapter}" {ipv4_secondary} index=2',
+            shell=True,
+            check=True
+        )
+
+        subprocess.run(
+            f'netsh interface ipv6 set dnsservers "{adapter}" static {ipv6_primary} primary',
+            shell=True,
+            check=True
+        )
+
+        subprocess.run(
+            f'netsh interface ipv6 add dnsservers "{adapter}" {ipv6_secondary} index=2',
             shell=True,
             check=True
         )
@@ -96,7 +141,16 @@ def apply_dns():
 
         messagebox.showinfo(
             "Sucesso",
-            f"DNS configurado com sucesso!\n\nPrimário: {dns1}\nSecundário: {dns2}"
+            f"""DNS aplicado
+
+IPv4:
+{ipv4_primary}
+{ipv4_secondary}
+
+IPv6:
+{ipv6_primary}
+{ipv6_secondary}
+"""
         )
 
     except Exception as e:
@@ -105,8 +159,8 @@ def apply_dns():
             str(e)
         )
 
-
 def restore_automatic():
+
     try:
 
         subprocess.run(
@@ -116,6 +170,12 @@ def restore_automatic():
         )
 
         subprocess.run(
+            f'netsh interface ipv6 delete dnsservers "{adapter}" all',
+            shell=True,
+            check=True
+        )
+
+        subprocess.run(
             "ipconfig /flushdns",
             shell=True
         )
@@ -124,7 +184,7 @@ def restore_automatic():
 
         messagebox.showinfo(
             "Sucesso",
-            "DNS restaurado para automático (DHCP)."
+            "DNS restaurado para automático."
         )
 
     except Exception as e:
@@ -132,12 +192,11 @@ def restore_automatic():
             "Erro",
             str(e)
         )
-
-
 def get_current_dns():
+
     try:
 
-        result = subprocess.check_output(
+        ipv4 = subprocess.check_output(
             f'netsh interface ipv4 show dnsservers name="{adapter}"',
             shell=True,
             text=True,
@@ -145,16 +204,53 @@ def get_current_dns():
             errors="ignore"
         )
 
-        ips = re.findall(
-            r'\b(?:\d{1,3}\.){3}\d{1,3}\b',
-            result
+        ipv6 = subprocess.check_output(
+            f'netsh interface ipv6 show dnsservers "{adapter}"',
+            shell=True,
+            text=True,
+            encoding="cp1252",
+            errors="ignore"
         )
 
-        if ips:
-            return "\n".join(ips)
+        ips4 = re.findall(
+            r'\b(?:\d{1,3}\.){3}\d{1,3}\b',
+            ipv4
+        )
 
-        if "DHCP" in result.upper():
-            return "DHCP / Automático"
+        ips6 = re.findall(
+            r'(?:[0-9a-fA-F]{1,4}:){2,}[0-9a-fA-F:]*',
+            ipv6
+        )
+
+        resultado = []
+
+        if ips4:
+            resultado.append(
+                "IPv4:\n" + "\n".join(ips4)
+            )
+
+        ipv6_filtrado = []
+
+        for ip in ips6:
+
+            ip = ip.strip()
+
+            if (
+                ":" in ip
+                and len(ip) > 3
+                and ip not in ipv6_filtrado
+            ):
+
+                ipv6_filtrado.append(ip)
+
+        if ipv6_filtrado:
+
+            resultado.append(
+                "IPv6:\n" + "\n".join(ipv6_filtrado)
+            )
+
+        if resultado:
+            return "\n\n".join(resultado)
 
         return "DHCP / Automático"
 
@@ -186,7 +282,7 @@ def ping_dns():
 
     for provider, dns in DNS_PROVIDERS.items():
 
-        ip = dns[0]
+        ip = dns["ipv4"][0]
 
         try:
 
@@ -198,7 +294,10 @@ def ping_dns():
                 errors="ignore"
             )
 
-            numeros = re.findall(r'(\d+)ms', output)
+            numeros = re.findall(
+                r'(\d+)ms',
+                output
+            )
 
             if numeros:
                 media = numeros[-1]
@@ -210,6 +309,7 @@ def ping_dns():
             )
 
         except Exception:
+
             resultados.append(
                 (provider, "Erro")
             )
@@ -231,12 +331,36 @@ def ping_dns():
             f"{provider:<15} {media} ms\n"
         )
 
+    # Melhor DNS
+    validos = []
 
+    for provider, media in resultados:
+
+        if str(media).isdigit():
+
+            validos.append(
+                (
+                    provider,
+                    int(media)
+                )
+            )
+
+    if validos:
+
+        melhor = min(
+            validos,
+            key=lambda x: x[1]
+        )
+
+        result_text.insert(
+            tk.END,
+            f"\n\n🏆 Melhor DNS: {melhor[0]} ({melhor[1]} ms)"
+        )
 adapter = get_active_adapter()
 
 root = tk.Tk()
 root.title("DNS Switcher Pro")
-root.geometry("650x550")
+root.geometry("850x700")
 root.resizable(False, False)
 
 title = tk.Label(
