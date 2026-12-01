@@ -11,6 +11,7 @@ Todos os direitos reservados.
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import ctypes
 import ipaddress
+import os
 import re
 import subprocess
 import sys
@@ -59,15 +60,24 @@ def is_admin() -> bool:
         return False
 
 
-if not is_admin():
+def elevate_without_console():
+    """Reexecuta como administrador usando pythonw.exe (sem janela preta de terminal)."""
+    exe = sys.executable
+    if exe.lower().endswith("python.exe"):
+        pythonw = exe[:-10] + "pythonw.exe"
+        if os.path.exists(pythonw):
+            exe = pythonw
+
     params = subprocess.list2cmdline(sys.argv)
-    ctypes.windll.shell32.ShellExecuteW(
-        None, "runas", sys.executable, params, None, 1
-    )
+    ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 0)
     sys.exit()
 
 
-def run_cmd(args: list[str], encoding: str = "cp1252") -> str:
+if not is_admin():
+    elevate_without_console()
+
+
+def run_cmd(args: list[str], encoding: str = "cp850") -> str:
     result = subprocess.run(
         args,
         capture_output=True,
@@ -81,20 +91,21 @@ def run_cmd(args: list[str], encoding: str = "cp1252") -> str:
 
 
 def get_active_adapters() -> list[str]:
+    """Lista interfaces conectadas via netsh nativo (sem abrir PowerShell)."""
     try:
-        ps_script = (
-            "Get-NetAdapter | "
-            "Where-Object { $_.Status -eq 'Up' } | "
-            "Sort-Object -Property HardwareInterface -Descending | "
-            "Select-Object -ExpandProperty Name"
-        )
-        output = run_cmd(
-            ["powershell", "-NoProfile", "-Command", ps_script],
-            encoding="utf-8",
-        )
-        adapters = [
-            line.strip() for line in output.splitlines() if line.strip()
-        ]
+        output = run_cmd(["netsh", "interface", "show", "interface"])
+        adapters = []
+        for line in output.splitlines():
+            # Formato típico (PT/EN): "Habilitado   Conectado   Dedicado   Ethernet"
+            match = re.match(
+                r"^\s*\S+\s+(Conectado|Connected)\s+\S+\s+(.+?)\s*$",
+                line,
+                re.IGNORECASE,
+            )
+            if match:
+                name = match.group(2).strip()
+                if name and "loopback" not in name.lower():
+                    adapters.append(name)
         if adapters:
             return adapters
     except Exception:
@@ -302,7 +313,6 @@ def _run_ping_worker():
             provider, media = future.result()
             resultados_dict[provider] = media
 
-    # Mantém a ordem original de exibição do dicionário DNS_PROVIDERS
     resultados = [(p, resultados_dict[p]) for p in DNS_PROVIDERS]
     root.after(0, _render_ping_results, resultados)
 
@@ -344,7 +354,6 @@ root.resizable(False, False)
 title = tk.Label(root, text="DNS Switcher Pro", font=("Segoe UI", 18, "bold"))
 title.pack(pady=(15, 5))
 
-# Seleção de Adaptador
 adapter_frame = tk.Frame(root)
 adapter_frame.pack(pady=5)
 
@@ -365,7 +374,6 @@ adapter_combo.pack(side="left")
 adapter_combo.current(0)
 adapter_combo.bind("<<ComboboxSelected>>", update_current_dns)
 
-# Seleção de Provedor DNS
 tk.Label(
     root,
     text="Provedor DNS:",
@@ -397,7 +405,6 @@ btn_restore = tk.Button(
 )
 btn_restore.pack(pady=4)
 
-# Exibição do DNS Atual
 frame = tk.Frame(root)
 frame.pack(pady=15)
 
@@ -418,7 +425,6 @@ current_dns.pack(pady=4)
 
 update_current_dns()
 
-# Teste de Latência
 btn_ping = tk.Button(
     root,
     text="Testar Latência dos DNS",
