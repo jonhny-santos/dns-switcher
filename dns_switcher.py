@@ -1,462 +1,358 @@
-﻿"""
-DNS Switcher Pro
-
-Autor: Jonhny Santos
-GitHub: https://github.com/jonhny-santos
-
-Copyright © 2026 Jonhny Santos
-Todos os direitos reservados.
-"""
-
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import ctypes
-import ipaddress
 import os
+import platform
 import re
+import socket
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-DNS_PROVIDERS = {
+SISTEMA = platform.system()
+
+
+def caminho_recurso(relativo):
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, relativo)
+
+
+PROVEDORES_DNS = {
+    # --- AGNER DNS ---
+    "Agner DNS (Proteção Ativa)": {
+        "desc": "Proteção padrão (BR)",
+        "icone": "agner.png",
+        "ipv4": ["45.163.79.58", "45.163.79.59"],
+        "ipv6": ["2804:52f0:810:2::58"],
+    },
+    "Agner DNS (Family)": {
+        "desc": "Filtro familiar (BR)",
+        "icone": "agner.png",
+        "ipv4": ["45.163.79.60", "45.163.79.61"],
+        "ipv6": [],
+    },
+
+    # --- PROVEDORES ORIGINAIS ---
     "Cloudflare": {
-        "ipv4": ("1.1.1.1", "1.0.0.1"),
-        "ipv6": ("2606:4700:4700::1111", "2606:4700:4700::1001"),
-        "icon": "icons/cloudflare.png",
         "desc": "Mais privacidade",
+        "icone": "cloudflare.png",
+        "ipv4": ["1.1.1.1", "1.0.0.1"],
+        "ipv6": ["2606:4700:4700::1111", "2606:4700:4700::1001"],
     },
     "Google": {
-        "ipv4": ("8.8.8.8", "8.8.4.4"),
-        "ipv6": ("2001:4860:4860::8888", "2001:4860:4860::8844"),
-        "icon": "icons/google.png",
-        "desc": "Confiável",
+        "desc": "Alta velocidade",
+        "icone": "google.png",
+        "ipv4": ["8.8.8.8", "8.8.4.4"],
+        "ipv6": ["2001:4860:4860::8888", "2001:4860:4860::8844"],
     },
     "AdGuard": {
-        "ipv4": ("94.140.14.14", "94.140.15.15"),
-        "ipv6": ("2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"),
-        "icon": "icons/adguard.png",
-        "desc": "Sem anúncios",
+        "desc": "Bloqueio de anúncios",
+        "icone": "adguard.png",
+        "ipv4": ["94.140.14.14", "94.140.15.15"],
+        "ipv6": ["2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"],
     },
     "Quad9": {
-        "ipv4": ("9.9.9.9", "149.112.112.112"),
-        "ipv6": ("2620:fe::fe", "2620:fe::9"),
-        "icon": "icons/quad9.png",
-        "desc": "Bloqueia ameaças",
+        "desc": "Bloqueio de malware",
+        "icone": "quad9.png",
+        "ipv4": ["9.9.9.9", "149.112.112.112"],
+        "ipv6": ["2620:fe::fe", "2620:fe::9"],
     },
     "CleanBrowsing": {
-        "ipv4": ("185.228.168.9", "185.228.169.9"),
-        "ipv6": ("2a0d:2a00:1::2", "2a0d:2a00:2::2"),
-        "icon": "icons/cleanbrowsing.png",
-        "desc": "Navegação limpa",
+        "desc": "Filtro familiar",
+        "icone": "cleanbrowsing.png",
+        "ipv4": ["185.228.168.9", "185.228.169.9"],
+        "ipv6": ["2a0d:2a00:1::2", "2a0d:2a00:2::2"],
     },
     "OpenDNS": {
-        "ipv4": ("208.67.222.222", "208.67.220.220"),
-        "ipv6": ("2620:119:35::35", "2620:119:53::53"),
-        "icon": "icons/opendns.png",
-        "desc": "Segurança familiar",
+        "desc": "Estabilidade corporativa",
+        "icone": "opendns.png",
+        "ipv4": ["208.67.222.222", "208.67.220.220"],
+        "ipv6": ["2620:119:35::35", "2620:119:53::53"],
     },
-    "Agner DNS": {
-        "ipv4": ("45.163.79.58", "45.163.79.59"),
-        "ipv6": ("2804:52f0:810:2::58", "2804:52f0:810:2::59"),
-        "icon": "icons/agner.png",
-        "desc": "Baixa latência",
+
+    # --- OUTROS GRATUITOS ---
+    "AdGuard Família": {
+        "desc": "Anúncios + controle parental",
+        "icone": "adguard.png",
+        "ipv4": ["94.140.14.15", "94.140.15.16"],
+        "ipv6": ["2a10:50c0::bad1:ff", "2a10:50c0::bad2:ff"],
+    },
+    "Cloudflare Malware": {
+        "desc": "Bloqueio de malware (1.1.1.2)",
+        "icone": "cloudflare.png",
+        "ipv4": ["1.1.1.2", "1.0.0.2"],
+        "ipv6": ["2606:4700:4700::1112", "2606:4700:4700::1002"],
+    },
+    "Cloudflare Família": {
+        "desc": "Malware + filtro adulto (1.1.1.3)",
+        "icone": "cloudflare.png",
+        "ipv4": ["1.1.1.3", "1.0.0.3"],
+        "ipv6": ["2606:4700:4700::1113", "2606:4700:4700::1003"],
+    },
+    "Control D (Ads & Malware)": {
+        "desc": "Bloqueio de anúncios e ameaças",
+        "icone": "controld.png",
+        "ipv4": ["76.76.2.2", "76.76.10.2"],
+        "ipv6": ["2606:1a40::2", "2606:1a40:1::2"],
+    },
+    "DNS.SB": {
+        "desc": "Privacidade sem registros",
+        "icone": "dnssb.png",
+        "ipv4": ["185.222.222.222", "45.11.45.11"],
+        "ipv6": ["2a09::", "2a11::"],
+    },
+    "Comodo Secure": {
+        "desc": "Proteção antiphishing",
+        "icone": "comodo.png",
+        "ipv4": ["8.26.56.26", "8.20.247.20"],
+        "ipv6": ["2620:0:ccc::2", "2620:0:ccd::2"],
     },
 }
 
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-IGNORED_PREFIXES = ("loopback", "vethernet", "wsl", "vmware", "virtualbox")
+
+def executar_comando(cmd):
+    kwargs = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "ignore"}
+    if SISTEMA == "Windows":
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    return subprocess.run(cmd, **kwargs)
 
 
-def resource_path(relative_path: str) -> str:
-    base_path = getattr(sys, "_MEIPASS", os.path.abspath("."))
-    return os.path.join(base_path, relative_path)
+def listar_adaptadores():
+    adaptadores = []
+    if SISTEMA == "Windows":
+        res = executar_comando(["netsh", "interface", "show", "interface"])
+        for linha in res.stdout.splitlines():
+            partes = re.split(r"\s{2,}", linha.strip())
+            if len(partes) >= 4 and partes[0] in ("Enabled", "Habilitado"):
+                adaptadores.append(partes[-1])
+    elif SISTEMA == "Linux":
+        res = executar_comando(["nmcli", "-t", "-f", "NAME,STATE", "connection", "show", "--active"])
+        for linha in res.stdout.splitlines():
+            if ":" in linha:
+                nome, estado = linha.rsplit(":", 1)
+                if estado == "activated":
+                    adaptadores.append(nome)
+    return adaptadores if adaptadores else ["Ethernet"]
 
 
-def is_admin() -> bool:
-    try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except Exception:
-        return False
-
-
-def elevate_without_console():
-    """Reexecuta como administrador usando pythonw.exe (sem janela preta de terminal)."""
-    exe = sys.executable
-    if exe.lower().endswith("python.exe"):
-        pythonw = exe[:-10] + "pythonw.exe"
-        if os.path.exists(pythonw):
-            exe = pythonw
-
-    params = subprocess.list2cmdline(sys.argv)
-    ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 0)
-    sys.exit()
-
-
-if not is_admin():
-    elevate_without_console()
-
-
-def run_cmd(args: list[str], encoding: str = "cp850") -> str:
-    result = subprocess.run(
-        args,
-        capture_output=True,
-        text=True,
-        encoding=encoding,
-        errors="ignore",
-        creationflags=NO_WINDOW,
-        check=True,
-    )
-    return result.stdout
-
-
-def get_active_adapters() -> list[str]:
-    """Lista interfaces físicas conectadas via netsh nativo (ignora adaptadores virtuais)."""
-    try:
-        output = run_cmd(["netsh", "interface", "show", "interface"])
-        adapters = []
-        for line in output.splitlines():
-            match = re.match(
-                r"^\s*\S+\s+(Conectado|Connected)\s+\S+\s+(.+?)\s*$",
-                line,
-                re.IGNORECASE,
-            )
-            if match:
-                name = match.group(2).strip()
-                if name and not name.lower().startswith(IGNORED_PREFIXES):
-                    adapters.append(name)
-        if adapters:
-            return adapters
-    except Exception:
-        pass
-
-    return ["Ethernet"]
-
-
-def get_selected_adapter() -> str:
-    return adapter_combo.get().strip()
-
-
-def apply_dns():
-    adapter = get_selected_adapter()
-    provider = combo.get()
-
-    if not adapter:
-        messagebox.showwarning("Aviso", "Selecione um adaptador de rede.")
-        return
-
-    if not provider:
-        messagebox.showwarning("Aviso", "Selecione um provedor DNS.")
-        return
-
-    ipv4_primary, ipv4_secondary = DNS_PROVIDERS[provider]["ipv4"]
-    ipv6_primary, ipv6_secondary = DNS_PROVIDERS[provider]["ipv6"]
-
-    try:
-        run_cmd([
-            "netsh", "interface", "ipv4", "set", "dnsservers",
-            f"name={adapter}", "static", ipv4_primary, "primary",
-        ])
-        run_cmd([
-            "netsh", "interface", "ipv4", "add", "dnsservers",
-            f"name={adapter}", ipv4_secondary, "index=2",
-        ])
-        run_cmd([
-            "netsh", "interface", "ipv6", "set", "dnsservers",
-            f"name={adapter}", "static", ipv6_primary, "primary",
-        ])
-        run_cmd([
-            "netsh", "interface", "ipv6", "add", "dnsservers",
-            f"name={adapter}", ipv6_secondary, "index=2",
-        ])
-        run_cmd(["ipconfig", "/flushdns"])
-
-        update_current_dns()
-
-        messagebox.showinfo(
-            "Sucesso",
-            f"DNS ({provider}) aplicado em '{adapter}':\n\n"
-            f"IPv4:\n{ipv4_primary}\n{ipv4_secondary}\n\n"
-            f"IPv6:\n{ipv6_primary}\n{ipv6_secondary}",
+def obter_dns_atual(adaptador):
+    ipv4_list, ipv6_list = [], []
+    if SISTEMA == "Windows":
+        ps_cmd = (
+            f"Get-DnsClientServerAddress -InterfaceAlias '{adaptador}' | "
+            "Select-Object AddressFamily,ServerAddresses | ConvertTo-Json"
         )
-    except subprocess.CalledProcessError as e:
-        err_msg = e.stderr.strip() if e.stderr else str(e)
-        messagebox.showerror("Erro ao aplicar DNS", err_msg)
-    except Exception as e:
-        messagebox.showerror("Erro", str(e))
+        res = executar_comando(["powershell", "-NoProfile", "-Command", ps_cmd])
+        ips = re.findall(r'"([0-9a-fA-F:\.]+)"', res.stdout)
+        for ip in ips:
+            if ":" in ip:
+                ipv6_list.append(ip)
+            elif "." in ip:
+                ipv4_list.append(ip)
+    elif SISTEMA == "Linux":
+        res = executar_comando(["nmcli", "-t", "-f", "IP4.DNS,IP6.DNS", "connection", "show", adaptador])
+        for linha in res.stdout.splitlines():
+            if linha.startswith("IP4.DNS"):
+                ipv4_list.append(linha.split(":", 1)[1].strip())
+            elif linha.startswith("IP6.DNS"):
+                ipv6_list.append(linha.split(":", 1)[1].strip())
+
+    return ipv4_list, ipv6_list
 
 
-def restore_automatic():
-    adapter = get_selected_adapter()
-    if not adapter:
-        messagebox.showwarning("Aviso", "Selecione um adaptador de rede.")
-        return
-
-    try:
-        run_cmd([
-            "netsh", "interface", "ipv4", "set", "dnsservers",
-            f"name={adapter}", "source=dhcp",
-        ])
-        run_cmd([
-            "netsh", "interface", "ipv6", "delete", "dnsservers",
-            f"name={adapter}", "all",
-        ])
-        run_cmd(["ipconfig", "/flushdns"])
-
-        update_current_dns()
-
-        messagebox.showinfo(
-            "Sucesso",
-            f"DNS restaurado para automático (DHCP) em '{adapter}'.",
-        )
-    except subprocess.CalledProcessError as e:
-        err_msg = e.stderr.strip() if e.stderr else str(e)
-        messagebox.showerror("Erro ao restaurar DNS", err_msg)
-    except Exception as e:
-        messagebox.showerror("Erro", str(e))
-
-
-def get_current_dns(adapter: str) -> str:
-    if not adapter:
-        return "Nenhum adaptador selecionado"
-
-    try:
-        ipv4_out = run_cmd([
-            "netsh", "interface", "ipv4", "show", "dnsservers", f"name={adapter}",
-        ])
-        ipv6_out = run_cmd([
-            "netsh", "interface", "ipv6", "show", "dnsservers", f"name={adapter}",
-        ])
-
-        ips4 = []
-        for token in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", ipv4_out):
-            try:
-                ip_obj = ipaddress.ip_address(token)
-                if ip_obj.version == 4 and str(ip_obj) not in ips4:
-                    ips4.append(str(ip_obj))
-            except ValueError:
-                continue
-
-        ips6 = []
-        for token in re.findall(r"[0-9a-fA-F:]{3,39}", ipv6_out):
-            try:
-                ip_obj = ipaddress.ip_address(token)
-                if ip_obj.version == 6 and str(ip_obj) not in ips6:
-                    ips6.append(str(ip_obj))
-            except ValueError:
-                continue
-
-        resultado = []
-        if ips4:
-            resultado.append("IPv4:\n" + "\n".join(ips4))
-        if ips6:
-            resultado.append("IPv6:\n" + "\n".join(ips6))
-
-        return "\n\n".join(resultado) if resultado else "DHCP / Automático"
-
-    except Exception:
-        return "Não identificado"
-
-
-def update_current_dns(*_args):
-    current_dns_var.set(get_current_dns(get_selected_adapter()))
-
-
-def _ping_single_provider(provider: str, ip: str) -> tuple[str, int | str]:
-    try:
-        output = run_cmd(["ping", "-n", "3", "-w", "1000", ip])
-        numeros = re.findall(r"(\d+)\s*ms", output)
-        if numeros:
-            return provider, int(numeros[-1])
-        return provider, "Timeout"
-    except Exception:
-        return provider, "Erro"
-
-
-def _run_ping_worker():
-    resultados_dict = {}
-    with ThreadPoolExecutor(max_workers=len(DNS_PROVIDERS)) as executor:
-        futures = {
-            executor.submit(
-                _ping_single_provider, provider, dns["ipv4"][0]
-            ): provider
-            for provider, dns in DNS_PROVIDERS.items()
-        }
-        for future in as_completed(futures):
-            provider, media = future.result()
-            resultados_dict[provider] = media
-
-    resultados = [(p, resultados_dict[p]) for p in DNS_PROVIDERS]
-    root.after(0, _render_ping_results, resultados)
-
-
-def _render_ping_results(resultados: list[tuple[str, int | str]]):
-    result_text.delete("1.0", tk.END)
-    result_text.insert(tk.END, "Resultado dos testes:\n\n")
-
-    validos = []
-    for provider, media in resultados:
-        if isinstance(media, int):
-            result_text.insert(tk.END, f"{provider:<15} {media} ms\n")
-            validos.append((provider, media))
+def aplicar_dns_sistema(adaptador, ipv4, ipv6):
+    if SISTEMA == "Windows":
+        cmds = []
+        if ipv4:
+            cmds.append(["netsh", "interface", "ipv4", "set", "dns", f"name={adaptador}", "static", ipv4[0]])
+            if len(ipv4) > 1:
+                cmds.append(["netsh", "interface", "ipv4", "add", "dns", f"name={adaptador}", ipv4[1], "index=2"])
         else:
-            result_text.insert(tk.END, f"{provider:<15} {media}\n")
+            cmds.append(["netsh", "interface", "ipv4", "set", "dns", f"name={adaptador}", "dhcp"])
 
-    if validos:
-        melhor = min(validos, key=lambda x: x[1])
-        result_text.insert(
-            tk.END, f"\n🏆 Melhor DNS: {melhor[0]} ({melhor[1]} ms)"
+        if ipv6:
+            cmds.append(["netsh", "interface", "ipv6", "set", "dns", f"name={adaptador}", "static", ipv6[0]])
+            if len(ipv6) > 1:
+                cmds.append(["netsh", "interface", "ipv6", "add", "dns", f"name={adaptador}", ipv6[1], "index=2"])
+        else:
+            cmds.append(["netsh", "interface", "ipv6", "set", "dns", f"name={adaptador}", "dhcp"])
+
+        cmds.append(["ipconfig", "/flushdns"])
+    elif SISTEMA == "Linux":
+        cmds = [
+            ["nmcli", "connection", "modify", adaptador, "ipv4.ignore-auto-dns", "yes" if ipv4 else "no"],
+            ["nmcli", "connection", "modify", adaptador, "ipv4.dns", " ".join(ipv4)],
+            ["nmcli", "connection", "modify", adaptador, "ipv6.ignore-auto-dns", "yes" if ipv6 else "no"],
+            ["nmcli", "connection", "modify", adaptador, "ipv6.dns", " ".join(ipv6)],
+            ["nmcli", "connection", "up", adaptador],
+        ]
+    else:
+        raise RuntimeError(f"Sistema operacional não suportado: {SISTEMA}")
+
+    for cmd in cmds:
+        res = executar_comando(cmd)
+        if res.returncode != 0 and "flushdns" not in cmd:
+            raise RuntimeError(res.stderr.strip() or f"Falha ao executar: {' '.join(cmd)}")
+
+
+def restaurar_dns_sistema(adaptador):
+    if SISTEMA == "Windows":
+        cmds = [
+            ["netsh", "interface", "ipv4", "set", "dns", f"name={adaptador}", "dhcp"],
+            ["netsh", "interface", "ipv6", "set", "dns", f"name={adaptador}", "dhcp"],
+            ["ipconfig", "/flushdns"],
+        ]
+    elif SISTEMA == "Linux":
+        cmds = [
+            ["nmcli", "connection", "modify", adaptador, "ipv4.ignore-auto-dns", "no"],
+            ["nmcli", "connection", "modify", adaptador, "ipv4.dns", ""],
+            ["nmcli", "connection", "modify", adaptador, "ipv6.ignore-auto-dns", "no"],
+            ["nmcli", "connection", "modify", adaptador, "ipv6.dns", ""],
+            ["nmcli", "connection", "up", adaptador],
+        ]
+    else:
+        raise RuntimeError(f"Sistema operacional não suportado: {SISTEMA}")
+
+    for cmd in cmds:
+        res = executar_comando(cmd)
+        if res.returncode != 0:
+            raise RuntimeError(res.stderr.strip() or f"Falha ao executar: {' '.join(cmd)}")
+
+
+def medir_latencia_tcp(ip, porta=53, timeout=1.5):
+    try:
+        inicio = time.perf_counter()
+        with socket.create_connection((ip, porta), timeout=timeout):
+            fim = time.perf_counter()
+        return round((fim - inicio) * 1000, 1)
+    except Exception:
+        return None
+
+
+class DNSSwitcherApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("DNS Switcher Pro")
+        self.root.geometry("540x680")
+        self.root.resizable(False, False)
+
+        ico_path = caminho_recurso("dns.ico")
+        if SISTEMA == "Windows" and os.path.exists(ico_path):
+            self.root.iconbitmap(ico_path)
+
+        tk.Label(root, text="DNS Switcher Pro", font=("Segoe UI", 18, "bold")).pack(pady=(18, 12))
+
+        frame_adapt = tk.Frame(root)
+        frame_adapt.pack(pady=5)
+        tk.Label(frame_adapt, text="Adaptador de Rede:", font=("Segoe UI", 10, "bold")).pack(side=tk.LEFT, padx=6)
+        self.adaptadores = listar_adaptadores()
+        self.combo_adaptador = ttk.Combobox(frame_adapt, values=self.adaptadores, state="readonly", width=28)
+        self.combo_adaptador.set(self.adaptadores[0])
+        self.combo_adaptador.pack(side=tk.LEFT)
+        self.combo_adaptador.bind("<<ComboboxSelected>>", lambda e: self.atualizar_exibicao_dns())
+
+        tk.Label(root, text="Provedor DNS:", font=("Segoe UI", 10, "bold")).pack(pady=(14, 4))
+        frame_prov = tk.Frame(root)
+        frame_prov.pack()
+        self.combo_provedor = ttk.Combobox(frame_prov, values=list(PROVEDORES_DNS.keys()), state="readonly", width=25)
+        self.combo_provedor.set("Agner DNS (Proteção Ativa)")
+        self.combo_provedor.pack(side=tk.LEFT, padx=6)
+        self.combo_provedor.bind("<<ComboboxSelected>>", self.atualizar_descricao_provedor)
+
+        self.img_atual = None
+        self.lbl_icone = tk.Label(frame_prov)
+        self.lbl_icone.pack(side=tk.LEFT, padx=2)
+
+        self.lbl_desc = tk.Label(frame_prov, text="", font=("Segoe UI", 10, "bold"))
+        self.lbl_desc.pack(side=tk.LEFT, padx=4)
+        self.atualizar_descricao_provedor()
+
+        tk.Button(root, text="Aplicar DNS", width=38, height=1, command=self.aplicar_dns).pack(pady=(16, 6))
+        tk.Button(root, text="Restaurar DNS Automático", width=38, height=1, command=self.restaurar_dns).pack(pady=4)
+
+        tk.Label(root, text="DNS Atual:", font=("Segoe UI", 11, "bold")).pack(pady=(16, 6))
+        self.lbl_dns_atual = tk.Label(root, text="Carregando...", font=("Consolas", 10), justify=tk.CENTER)
+        self.lbl_dns_atual.pack()
+
+        tk.Button(root, text="Testar Latência dos DNS", width=38, height=1, command=self.iniciar_teste_latencia).pack(
+            pady=(18, 10)
         )
+        self.txt_latencia = tk.Text(root, width=60, height=9, font=("Consolas", 9), state=tk.DISABLED)
+        self.txt_latencia.pack(pady=4)
 
-    btn_ping.config(state="normal", text="Testar Latência dos DNS")
+        tk.Label(root, text="© 2026 Jonhny Santos", font=("Segoe UI", 9)).pack(side=tk.BOTTOM, pady=10)
 
+        self.atualizar_exibicao_dns()
 
-def ping_dns():
-    btn_ping.config(state="disabled", text="Testando...")
-    result_text.delete("1.0", tk.END)
-    result_text.insert(tk.END, "Testando latência em paralelo...\n\n")
-    threading.Thread(target=_run_ping_worker, daemon=True).start()
+    def atualizar_descricao_provedor(self, event=None):
+        prov = self.combo_provedor.get()
+        dados = PROVEDORES_DNS[prov]
+        self.lbl_desc.config(text=dados["desc"])
 
+        caminho_ico = caminho_recurso(os.path.join("icons", dados["icone"]))
+        if os.path.exists(caminho_ico):
+            try:
+                self.img_atual = tk.PhotoImage(file=caminho_ico)
+                self.lbl_icone.config(image=self.img_atual)
+            except Exception:
+                self.lbl_icone.config(image="")
+        else:
+            self.lbl_icone.config(image="")
 
-# --- Interface Gráfica ---
-root = tk.Tk()
-root.title("DNS Switcher Pro")
-root.geometry("600x700")
-root.resizable(False, False)
+    def atualizar_exibicao_dns(self):
+        adaptador = self.combo_adaptador.get()
+        ipv4, ipv6 = obter_dns_atual(adaptador)
+        v4_str = "\n".join(ipv4) if ipv4 else "Automático (DHCP)"
+        v6_str = "\n".join(ipv6) if ipv6 else "Automático (DHCP)"
+        self.lbl_dns_atual.config(text=f"IPv4:\n{v4_str}\n\nIPv6:\n{v6_str}")
 
-try:
-    icon_path = resource_path("dns.ico")
-    if os.path.exists(icon_path):
-        root.iconbitmap(icon_path)
-except Exception:
-    pass
+    def aplicar_dns(self):
+        adaptador = self.combo_adaptador.get()
+        dados = PROVEDORES_DNS[self.combo_provedor.get()]
+        try:
+            aplicar_dns_sistema(adaptador, dados["ipv4"], dados["ipv6"])
+            self.atualizar_exibicao_dns()
+            messagebox.showinfo("Sucesso", f"DNS {self.combo_provedor.get()} aplicado em '{adaptador}'!")
+        except Exception as e:
+            messagebox.showerror(
+                "Erro de Permissão/Execução",
+                f"Não foi possível alterar o DNS.\nExecute como Administrador (Windows) ou sudo -E (Linux).\n\nDetalhe: {e}",
+            )
 
-PROVIDER_ICONS = {}
-for name, info in DNS_PROVIDERS.items():
-    img_path = resource_path(info["icon"])
-    if os.path.exists(img_path):
-        PROVIDER_ICONS[name] = tk.PhotoImage(file=img_path)
+    def restaurar_dns(self):
+        adaptador = self.combo_adaptador.get()
+        try:
+            restaurar_dns_sistema(adaptador)
+            self.atualizar_exibicao_dns()
+            messagebox.showinfo("Sucesso", f"DNS automático (DHCP) restaurado em '{adaptador}'!")
+        except Exception as e:
+            messagebox.showerror("Erro", f"Falha ao restaurar DNS:\n{e}")
 
-title = tk.Label(root, text="DNS Switcher Pro", font=("Segoe UI", 18, "bold"))
-title.pack(pady=(15, 5))
+    def iniciar_teste_latencia(self):
+        self.txt_latencia.config(state=tk.NORMAL)
+        self.txt_latencia.delete("1.0", tk.END)
+        self.txt_latencia.insert(tk.END, "Testando latência TCP (porta 53) dos provedores...\n\n")
+        self.txt_latencia.config(state=tk.DISABLED)
+        threading.Thread(target=self.executar_teste_latencia, daemon=True).start()
 
-adapter_frame = tk.Frame(root)
-adapter_frame.pack(pady=5)
+    def executar_teste_latencia(self):
+        resultados = []
+        for nome, dados in PROVEDORES_DNS.items():
+            ip = dados["ipv4"][0]
+            ms = medir_latencia_tcp(ip)
+            resultados.append((ms if ms is not None else 9999, nome, ip, ms))
 
-tk.Label(
-    adapter_frame,
-    text="Adaptador de Rede:",
-    font=("Segoe UI", 9, "bold"),
-).pack(side="left", padx=(0, 8))
+        resultados.sort(key=lambda x: x[0])
 
-adapters_list = get_active_adapters()
-adapter_combo = ttk.Combobox(
-    adapter_frame,
-    state="readonly",
-    values=adapters_list,
-    width=28,
-)
-adapter_combo.pack(side="left")
-adapter_combo.current(0)
-adapter_combo.bind("<<ComboboxSelected>>", update_current_dns)
-
-tk.Label(
-    root,
-    text="Provedor DNS:",
-    font=("Segoe UI", 9, "bold"),
-).pack(pady=(12, 2))
-
-provider_frame = tk.Frame(root)
-provider_frame.pack(pady=(0, 10))
-
-combo = ttk.Combobox(
-    provider_frame,
-    state="readonly",
-    values=list(DNS_PROVIDERS.keys()),
-    width=24,
-)
-combo.pack(side="left", padx=(0, 10))
-combo.current(0)
-
-provider_badge = tk.Label(
-    provider_frame,
-    compound="left",
-    font=("Segoe UI", 9, "bold"),
-)
-provider_badge.pack(side="left")
+        self.txt_latencia.config(state=tk.NORMAL)
+        self.txt_latencia.delete("1.0", tk.END)
+        for _, nome, ip, ms in resultados:
+            status = f"{ms} ms" if ms is not None else "Timeout / Bloqueado"
+            self.txt_latencia.insert(tk.END, f"{nome:<27} ({ip:<15}) -> {status}\n")
+        self.txt_latencia.config(state=tk.DISABLED)
 
 
-def update_provider_badge(*_args):
-    selected = combo.get()
-    info = DNS_PROVIDERS.get(selected, {})
-    icon = PROVIDER_ICONS.get(selected)
-    desc = info.get("desc", "")
-    provider_badge.config(
-        image=icon if icon else "",
-        text=f" {desc}" if desc else "",
-    )
-
-
-combo.bind("<<ComboboxSelected>>", update_provider_badge)
-update_provider_badge()
-
-btn_apply = tk.Button(
-    root,
-    text="Aplicar DNS",
-    command=apply_dns,
-    width=35,
-)
-btn_apply.pack(pady=4)
-
-btn_restore = tk.Button(
-    root,
-    text="Restaurar DNS Automático",
-    command=restore_automatic,
-    width=35,
-)
-btn_restore.pack(pady=4)
-
-frame = tk.Frame(root)
-frame.pack(pady=15)
-
-tk.Label(
-    frame,
-    text="DNS Atual:",
-    font=("Segoe UI", 10, "bold"),
-).pack()
-
-current_dns_var = tk.StringVar()
-current_dns = tk.Label(
-    frame,
-    textvariable=current_dns_var,
-    font=("Consolas", 10),
-    justify="center",
-)
-current_dns.pack(pady=4)
-
-update_current_dns()
-
-btn_ping = tk.Button(
-    root,
-    text="Testar Latência dos DNS",
-    command=ping_dns,
-    width=35,
-)
-btn_ping.pack(pady=8)
-
-result_text = tk.Text(
-    root,
-    height=12,
-    width=55,
-    font=("Consolas", 10),
-)
-result_text.pack(pady=8)
-
-footer = tk.Label(
-    root,
-    text="© 2026 Jonhny Santos",
-    font=("Segoe UI", 8),
-)
-footer.pack(side="bottom", pady=8)
-
-root.mainloop()
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = DNSSwitcherApp(root)
+    root.mainloop()
