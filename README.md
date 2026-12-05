@@ -37,7 +37,9 @@ Utilitário desktop multiplataforma (**Windows** e **Linux**) desenvolvido em Py
 ```powershell
 python dns_switcher.py
 
-### Windows (Ubuntu / Debian / Mint)
+### Linux
 1. Instale as dependências do Tkinter e do NetworkManager:
-```bash
 sudo apt update && sudo apt install python3-tk network-manager -y
+2 - Execute o script com privilégios elevados preservando o ambiente gráfico:
+sudo -E python3 dns_switcher.py
+
