@@ -34,12 +34,15 @@ Utilitário desktop multiplataforma (**Windows** e **Linux**) desenvolvido em Py
 ### Windows
 1. Certifique-se de ter o **Python 3.10+** instalado no Windows 11.
 2. Abra o PowerShell ou Terminal como **Administrador** e execute:
+
 ```powershell
 python dns_switcher.py
+```
 
 ### Linux
-1. Instale as dependências do Tkinter e do NetworkManager:
-sudo apt update && sudo apt install python3-tk network-manager -y
-2 - Execute o script com privilégios elevados preservando o ambiente gráfico:
-sudo -E python3 dns_switcher.py
+1. Certifique-se de ter o **Python 3.10+**, `python3-tk` e o `NetworkManager` instalados.
+2. Abra o Terminal e execute com privilégios de administrador (`sudo`):
 
+```bash
+sudo -E python3 dns_switcher.py
+```
